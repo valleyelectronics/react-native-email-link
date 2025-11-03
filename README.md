@@ -10,7 +10,7 @@ and in this case, app crashes as it doesn't handle error in openInbox and openCo
 
 ---
 
-An easy way to open an email app of the user's choice, based on the apps they have installed
+An easy way to open an email app of the user's choice, based on the mail apps they have installed
 on their device. Very helpful for magic link logins.
 
 Currently supported apps:
@@ -24,6 +24,8 @@ Currently supported apps:
 - Yahoo Mail
 - Superhuman
 - Yandex
+- ProtonMail
+- Fastmail
 
 ## Installation
 
@@ -45,11 +47,12 @@ Based on the platforms your app supports, you also need to:
 
 To allow your app to detect if any of the mailbox apps are installed, an extra step is required on iOS. Your app needs to provide the `LSApplicationQueriesSchemes` key inside `ios/{my-project}/Info.plist` to specify the URL schemes with which the app can interact.
 
-Just add this in your `Info.plist` depending on which apps you'd like to support. Omitting these might mean that the library can't detect some of the maps apps installed by the user.
+Just add this in your `Info.plist` depending on which apps you'd like to support. Omitting these might mean that the library can't detect some of the mail apps installed by the user.
 
 ```xml
 <key>LSApplicationQueriesSchemes</key>
 <array>
+    <string>mailto</string>
     <string>message</string>
     <string>readdle-spark</string>
     <string>airmail</string>
@@ -59,35 +62,29 @@ Just add this in your `Info.plist` depending on which apps you'd like to support
     <string>ymail</string>
     <string>superhuman</string>
     <string>yandexmail</string>
+    <string>fastmail</string>
+    <string>protonmail</string>
+    <string>szn-email</string>
 </array>
 ```
 
-Using Expo? [Read the instructions](docs/expo.md) to make it work on iOS.
-
 </details>
 
 <details>
-<summary><strong>Android – Update AndroidManifest.xml</strong></summary>
+<summary><strong>Expo – Enable Config Plugin</strong></summary>
 
-When switching to Android 11/Android SDK 30 (i.e. using Expo SDK 41), this library doesn't work out of the box anymore. The reason is the new [Package Visibilty](https://developer.android.com/training/package-visibility) security feature. We'll have to update our `AndroidManifest.xml` to explicitly allow querying for other apps.
+To allow the library to work with Expo you need to enable the [config plugin](https://docs.expo.dev/guides/config-plugins/). This plugin will automatically configure your Expo application with the correct settings for this library to function.
 
-You can do so by coping the `<queries>` statement below, and pasting it in the top level of your AndroidManifest (i.e. within the `<manifest> ... </manifest>`).
+To enable the config plugin, add it to the `plugins` array inside your `app.config.js`/`app.config.json`. For example:
 
-```xml
-<queries>
-  <intent>
-    <action android:name="android.intent.action.VIEW" />
-    <data android:scheme="mailto"/>
-  </intent>
-</queries>
+```json
+{
+  "name": "my app",
+  "plugins": ["react-native-email-link"]
+}
 ```
 
-</details>
-
-<details>
-<summary><strong>Expo – Update app.json</strong></summary>
-
-[Read the instructions here](docs/expo.md) to make it work on iOS.
+Want this library to work on Android too? Because the library uses native code on Android you need to [follow Expo's guide](https://docs.expo.dev/workflow/customizing/) for custom native code.
 
 </details>
 
@@ -107,6 +104,7 @@ openInbox();
 - [`message`](#message)
 - [`cancelLabel`](#cancelLabel)
 - [`removeText`](#removeText)
+- [`defaultEmailLabel`](#defaultEmailLabel)
 - [`newTask`](#newTask)
 
 #### `title`
@@ -141,6 +139,14 @@ If true, not text will be show above the ActionSheet or Intent. Default value is
 | ------- | -------- | ------- |
 | boolean | No       | false   |
 
+#### `defaultEmailLabel`
+
+Text for first button of the ActionSheet.
+
+| Type   | Required | Default                | Platform |
+| ------ | -------- | ---------------------- | -------- |
+| string | No       | 'Default email reader' | iOS      |
+
 #### `newTask`
 
 If true, the email Intent will be started in a new Android task. Else, the Intent will be launched in the current task.
@@ -172,16 +178,28 @@ openComposer();
 
 #### Arguments
 
+- [`app`](#app)
 - [`title`](#title)
 - [`message`](#message) (iOS only)
 - [`cancelLabel`](#cancelLabel) (iOS only)
 - [`removeText`](#removeText)
+- [`defaultEmailLabel`](#defaultEmailLabel)
 - [`to`](#to)
-- [`cc`](#cc) (iOS only)
-- [`bcc`](#bcc) (iOS only)
+- [`cc`](#cc)
+- [`bcc`](#bcc)
 - [`subject`](#subject)
 - [`body`](#body)
 - [`encodeBody`](#encodeBody)
+
+#### `app`
+
+App to open the composer with
+
+| Type   | Required | Example                                                       |
+| ------ | -------- | ------------------------------------------------------------- |
+| string | No       | An app's `id` that can be retrieved with `getEmailClients`    |
+|        |          | On Android - `id` holds the package name, e.g. `com.mail.app` |
+|        |          | On iOS - `id` holds the app slug/name, e.g. `gmail`           |
 
 #### `title`
 
@@ -215,6 +233,14 @@ If true, not text will be show above the ActionSheet or Intent. Default value is
 | ------- | -------- | ------- |
 | boolean | No       | false   |
 
+#### `defaultEmailLabel`
+
+Text for first button of the ActionSheet.
+
+| Type   | Required | Default                | Platform |
+| ------ | -------- | ---------------------- | -------- |
+| string | No       | 'Default email reader' | iOS      |
+
 #### `to`
 
 Recipient's email address.
@@ -225,7 +251,7 @@ Recipient's email address.
 
 #### `cc`
 
-Email's cc (iOS only).
+Email's cc.
 
 | Type   | Required | Default |
 | ------ | -------- | ------- |
@@ -233,7 +259,7 @@ Email's cc (iOS only).
 
 #### `bcc`
 
-Email's bcc (iOS only).
+Email's bcc.
 
 | Type   | Required | Default |
 | ------ | -------- | ------- |
@@ -275,12 +301,34 @@ openComposer({
 });
 ```
 
-## Authors
+### getEmailClients
 
-This library is developed by [Lean Motherfuckers](https://leanmotherfuckers.com/), a tech consulting
-company like no other.
+```javascript
+import { getEmailClients } from "react-native-email-link";
 
-Contributors:
+const clients = await getEmailClients();
 
-- Thomas Schoffelen, [@tschoffelen](https://twitter.com/tschoffelen)
-- César Jeanroy, [@cesar3030](https://github.com/cesar3030)
+console.log(clients)[
+  {
+    iOSAppName: "gmail", // iOS only
+    prefix: "gmail://",
+    title: "GMail",
+    androidPackagename: "com.google.android.gm", // Android only
+    id: "gmail", // depending on the platform, holds either the package name or the app slug value
+  }
+];
+```
+
+To utilize this feature to display an email client picker within a custom UI and subsequently use the `openComposer` to launch a specific app, you just need to pass the `id` (from response) value into the options (`options.app`) within the `openComposer`.
+
+---
+
+<div align="center">
+	<b>
+		<a href="https://schof.co/consulting/?utm_source=flexible-agency/react-native-email-link">Get professional support for this package →</a>
+	</b>
+	<br>
+	<sub>
+		Custom consulting sessions available for implementation support or feature development.
+	</sub>
+</div>

@@ -27,8 +27,8 @@ buildscript {
     }
 
     repositories {
-        jcenter()
         google()
+        mavenCentral()
     }
 
     dependencies {
@@ -39,6 +39,13 @@ buildscript {
 apply plugin: 'com.android.library'
 
 android {
+    def agpVersion = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION
+    if (agpVersion.tokenize('.')[0].toInteger() >= 7) {
+      namespace 'agency.flexible.react.modules.email'
+      buildFeatures {
+         buildConfig true
+      }
+    }
     compileSdkVersion rootProject.ext.compileSdkVersion
 
     defaultConfig {
@@ -59,8 +66,8 @@ repositories {
     maven {
         url "$projectDir/../../react-native/android"
     }
-    jcenter()
     google()
+    mavenCentral()
 }
 
 dependencies {

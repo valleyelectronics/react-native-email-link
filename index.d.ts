@@ -1,16 +1,39 @@
+export interface InboxOptions {
+  app?: string | null;
+  title?: string;
+  message?: string;
+  cancelLabel?: string;
+  removeText?: boolean;
+  defaultEmailLabel?: string;
+}
+
+export interface ComposeOptions extends InboxOptions {
+  to?: string;
+  cc?: string;
+  bcc?: string;
+  subject?: string;
+  body?: string;
+  encodeBody?: boolean;
+}
+
+export function getEmailClients(): Promise<
+  {
+    androidPackageName: string;
+    title: string;
+    prefix: string;
+    iOSAppName: string;
+    id: string;
+  }[]
+>;
+
 export function openInbox({
   app,
   title,
   message,
   cancelLabel,
   removeText,
-}?: {
-  app?: string | null;
-  title?: string;
-  message?: string;
-  cancelLabel?: string;
-  removeText?: boolean;
-}): Promise<{ app: string; title: string } | null>;
+  defaultEmailLabel,
+}?: InboxOptions): Promise<{ app: string; title: string } | null>;
 
 export function openComposer({
   app,
@@ -23,18 +46,9 @@ export function openComposer({
   bcc,
   subject,
   body,
-}?: {
-  app?: string | null;
-  title?: string;
-  message?: string;
-  cancelLabel?: string;
-  removeText?: boolean;
-  to?: string;
-  cc?: string;
-  bcc?: string;
-  subject?: string;
-  body?: string;
-}): Promise<{ app: string; title: string } | null>;
+  defaultEmailLabel,
+  encodeBody,
+}?: ComposeOptions): Promise<{ app: string; title: string } | null>;
 
 export class EmailException {
   message: string;

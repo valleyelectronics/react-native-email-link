@@ -11,6 +11,9 @@ const prefixes = {
   yahoo: "ymail://",
   superhuman: "superhuman://",
   yandex: "yandexmail://",
+  fastmail: "fastmail://",
+  protonmail: "protonmail://",
+  seznamemail: "szn-email://",
 };
 
 const titles = {
@@ -23,6 +26,9 @@ const titles = {
   yahoo: "Yahoo Mail",
   superhuman: "Superhuman",
   yandex: "Yandex",
+  fastmail: "Fastmail",
+  protonmail: "ProtonMail",
+  seznamemail: "Email.cz",
 };
 
 /**
@@ -33,6 +39,7 @@ const titles = {
  *  - spark: https://helpspot.readdle.com/spark/index.php?pg=kb.page&id=791
  *  - airmail: https://help.airmailapp.com/en-us/article/airmail-ios-url-scheme-1q060gy/
  *  - outlook: https://stackoverflow.com/questions/32369198/i-just-want-to-open-ms-outlook-app-and-see-mailto-screen-using-url-scheme-at-ios
+ *  - fastmail: https://github.com/vtourraine/ThirdPartyMailer/blob/1.8.0/Sources/ThirdPartyMailer/ThirdPartyMailClient.swift#L80
  */
 const uriParams = {
   "apple-mail": {
@@ -100,6 +107,20 @@ const uriParams = {
   yandex: {
     path: "compose",
   },
+  fastmail: {
+    path: "mail/compose",
+    to: "to",
+    cc: "cc",
+    bcc: "bcc",
+    subject: "subject",
+    body: "body",
+  },
+  protonmail: {
+    path: "compose",
+  },
+  seznamemail: {
+    path: "mail",
+  },
 };
 
 /**
@@ -156,13 +177,16 @@ export function isAppInstalled(app) {
  * @param message
  * @param cancelLabel
  * @param removeText
+ * @param defaultEmailLabel
  * @returns {Promise<String|null>}
  */
 export function askAppChoice(
   title = "Open mail app",
   message = "Which app would you like to open?",
   cancelLabel = "Cancel",
-  removeText = false
+  removeText = false,
+  defaultEmailLabel = "Default email reader",
+  actionType = "open",
 ) {
   return new Promise(async (resolve, reject) => {
     let availableApps = [];
@@ -180,7 +204,11 @@ export function askAppChoice(
       return resolve(availableApps[0]);
     }
 
-    let options = availableApps.map((app) => titles[app]);
+    let options = availableApps.map((app) =>
+      actionType === "compose" && app === "apple-mail"
+        ? defaultEmailLabel
+        : titles[app],
+    );
     options.push(cancelLabel);
 
     ActionSheetIOS.showActionSheetWithOptions(
@@ -194,7 +222,7 @@ export function askAppChoice(
           return resolve(null);
         }
         return resolve(availableApps[buttonIndex]);
-      }
+      },
     );
   });
 }
@@ -204,9 +232,10 @@ export function askAppChoice(
  * @param {{
  *     app: string | undefined | null,
  * }} options
+ * @param {("open" | "compose")} actionType
  * @return string
  */
-async function getApp(options) {
+async function getApp(options, actionType) {
   if (options && typeof options !== "object") {
     throw new EmailException("First parameter must be an object of options.");
   }
@@ -219,18 +248,73 @@ async function getApp(options) {
     throw new EmailException(
       'Option `app` should be undefined, null, or one of the following: "' +
         Object.keys(prefixes).join('", "') +
-        '".'
+        '".',
     );
   }
 
   let { app = null } = options;
 
   if (!app) {
-    const { title, message, cancelLabel, removeText } = options;
-    app = await askAppChoice(title, message, cancelLabel, removeText);
+    const { title, message, cancelLabel, removeText, defaultEmailLabel } =
+      options;
+    app = await askAppChoice(
+      title,
+      message,
+      cancelLabel,
+      removeText,
+      defaultEmailLabel,
+      actionType,
+    );
   }
 
   return app;
+}
+
+/**
+ * Get available email clients
+ *
+ * @returns {Promise<{
+ *   androidPackageName: string;
+ *   title: string;
+ *   prefix: string;
+ *   iOSAppName: string;
+ *   id: string;
+ * }[]>}
+ */
+export function getEmailClients() {
+  return new Promise(async (resolve, reject) => {
+    let availableApps = [];
+    for (let app in prefixes) {
+      let avail = await isAppInstalled(app);
+      if (avail) {
+        availableApps.push(app);
+      }
+    }
+
+    if (availableApps.length === 0) {
+      return reject(new EmailException("No email apps available"));
+    }
+
+    const apps = availableApps.reduce((acc, app) => {
+      const title = titles[app] || "";
+
+      if (title) {
+        acc.push({
+          androidPackageName: "", // Android only
+          title,
+          prefix: prefixes[app], // iOS only
+          iOSAppName: app, // iOS only
+          id: app,
+        });
+
+        return acc;
+      }
+
+      return acc;
+    }, []);
+
+    return resolve(apps);
+  });
 }
 
 /**
@@ -242,11 +326,11 @@ async function getApp(options) {
  *     message: string,
  *     cancelLabel: string,
  *     removeText: boolean
+ *     defaultEmailLabel: string
  * }} options
  */
 export async function openInbox(options = {}) {
-  try {
-    const app = await getApp(options);
+  const app = await getApp(options, "open");
 
     if (!app) {
       return null;
@@ -261,6 +345,7 @@ export async function openInbox(options = {}) {
 
 /**
  * Open an email app on the compose screen, or let the user choose what app to open on the compose screen.
+ * You can pass `id` to open a specific app, or `null` to let the user choose. (`id` can be retrieved with `getEmailClients`
  *
  * @param {{
  *     app: string | undefined | null,
@@ -268,6 +353,7 @@ export async function openInbox(options = {}) {
  *     message: string,
  *     cancelLabel: string,
  *     removeText: boolean,
+ *     defaultEmailLabel: string,
  *     to: string,
  *     cc: string,
  *     bcc: string,
@@ -277,8 +363,7 @@ export async function openInbox(options = {}) {
  * }} options
  */
 export async function openComposer(options) {
-  try {
-    const app = await getApp(options);
+  const app = await getApp(options, "compose");
 
     if (!app) {
       return null;
